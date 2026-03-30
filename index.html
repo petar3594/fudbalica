@@ -9,6 +9,33 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
 
+  <!-- ═══ FIREBASE – paste your config below ═══ -->
+  <script type="module">
+    import { initializeApp }          from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
+    import { getDatabase, ref, push, onValue }
+                                      from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
+
+    /* ╔═══════════════════════════════════════════════════════════╗
+       ║  STEP 1 – Replace this object with YOUR Firebase config  ║
+       ║  Firebase Console → Project Settings → Your Apps → SDK  ║
+       ╚═══════════════════════════════════════════════════════════╝ */
+    const firebaseConfig = {
+      apiKey:            "AIzaSyAdAmtQwb4BRabKZXHAZjfn5WQ4bKuN1Nk",
+      authDomain:        "fudbalica-89b35.firebaseapp.com",
+      databaseURL:       "https://fudbalica-89b35-default-rtdb.europe-west1.firebasedatabase.app",
+      projectId:         "fudbalica-89b35",
+      storageBucket:     "fudbalica-89b35.firebasestorage.app",
+      messagingSenderId: "823997241007",
+      appId:             "1:823997241007:web:4b0ab345559793cf05e65a",
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db  = getDatabase(app);
+
+    /* Expose to non-module scripts via window */
+    window._firebase = { db, ref, push, onValue };
+  </script>
+
   <style>
     /* ─── RESET & BASE ─── */
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -38,7 +65,6 @@
       overflow-x: hidden;
     }
 
-    /* subtle ambient glow */
     body::before {
       content: '';
       position: fixed; inset: 0; pointer-events: none; z-index: 0;
@@ -50,86 +76,74 @@
     /* ─── VIEWS ─── */
     .view { display: none; position: relative; z-index: 1; }
     .view.active { display: block; }
-
     .page { max-width: 560px; margin: 0 auto; padding: 0 16px 48px; }
+
+    /* ─── LOADING OVERLAY ─── */
+    #loading-screen {
+      position: fixed; inset: 0; z-index: 999;
+      background: var(--bg);
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 16px;
+    }
+    #loading-screen .big-spinner {
+      width: 40px; height: 40px;
+      border: 3px solid var(--border);
+      border-top-color: var(--green);
+      border-radius: 50%;
+      animation: spin .8s linear infinite;
+    }
+    #loading-screen p { color: var(--muted); font-size: .9rem; }
+    #loading-screen.hidden { display: none; }
 
     /* ─── TYPOGRAPHY ─── */
     .logo {
-      font-size: clamp(2rem, 8vw, 3rem);
-      font-weight: 900;
-      letter-spacing: -0.03em;
+      font-size: clamp(2rem, 8vw, 3rem); font-weight: 900; letter-spacing: -0.03em;
       background: linear-gradient(135deg, var(--green), #4ade80);
-      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-      background-clip: text;
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
     }
     .logo-sub { color: var(--muted); font-size: .85rem; margin-top: 2px; }
 
     /* ─── SCOREBOARD ─── */
     .scoreboard {
-      display: grid;
-      grid-template-columns: 1fr 56px 1fr;
-      gap: 10px;
-      align-items: stretch;
-      margin: 24px 0 20px;
+      display: grid; grid-template-columns: 1fr 56px 1fr; gap: 10px;
+      align-items: stretch; margin: 24px 0 20px;
     }
-
     .team-card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 20px 14px;
-      text-align: center;
-      transition: transform .25s, box-shadow .25s;
+      background: var(--card); border: 1px solid var(--border); border-radius: 18px;
+      padding: 20px 14px; text-align: center; transition: transform .25s, box-shadow .25s;
     }
     .team-card:hover { transform: translateY(-2px); box-shadow: 0 12px 40px #0007; }
-    .team-card.boki  { border-top: 3px solid var(--blue); }
+    .team-card.boki   { border-top: 3px solid var(--blue); }
     .team-card.radisa { border-top: 3px solid var(--red); }
-
     .team-label {
       font-size: .65rem; font-weight: 700; text-transform: uppercase;
       letter-spacing: .1em; margin-bottom: 6px;
     }
-    .team-card.boki  .team-label { color: var(--blue-l); }
+    .team-card.boki   .team-label { color: var(--blue-l); }
     .team-card.radisa .team-label { color: var(--red-l); }
-
-    .team-name {
-      font-size: 1.1rem; font-weight: 800; margin-bottom: 16px; line-height: 1.2;
-    }
-    .team-wins {
-      font-size: clamp(2.5rem, 10vw, 3.5rem);
-      font-weight: 900; line-height: 1;
-    }
-    .team-card.boki  .team-wins { color: var(--blue-l); }
+    .team-name { font-size: 1.1rem; font-weight: 800; margin-bottom: 16px; line-height: 1.2; }
+    .team-wins { font-size: clamp(2.5rem, 10vw, 3.5rem); font-weight: 900; line-height: 1; }
+    .team-card.boki   .team-wins { color: var(--blue-l); }
     .team-card.radisa .team-wins { color: var(--red-l); }
     .team-wins-label { font-size: .75rem; color: var(--dim); margin-top: 6px; }
-
     .vs-col {
-      display: flex; flex-direction: column;
-      align-items: center; justify-content: center; gap: 6px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
     }
     .vs-pill {
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: 50px; padding: 5px 10px;
-      font-size: .85rem; font-weight: 800; color: var(--dim);
+      background: var(--surface); border: 1px solid var(--border); border-radius: 50px;
+      padding: 5px 10px; font-size: .85rem; font-weight: 800; color: var(--dim);
     }
-    .draws-pill {
-      font-size: .65rem; color: var(--dim); text-align: center; line-height: 1.4;
-    }
+    .draws-pill { font-size: .65rem; color: var(--dim); text-align: center; line-height: 1.4; }
 
     /* ─── STATS BAR ─── */
     .stats-bar {
-      display: flex; gap: 0; margin-bottom: 24px;
-      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
-      overflow: hidden;
+      display: flex; margin-bottom: 24px;
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px; overflow: hidden;
     }
-    .stat {
-      flex: 1; padding: 14px 8px; text-align: center;
-      border-right: 1px solid var(--border);
-    }
+    .stat { flex: 1; padding: 14px 8px; text-align: center; border-right: 1px solid var(--border); }
     .stat:last-child { border-right: none; }
     .stat-val { font-size: 1.3rem; font-weight: 800; }
-    .stat-key { font-size: .65rem; color: var(--muted); text-transform: uppercase;
-                letter-spacing: .08em; margin-top: 2px; }
+    .stat-key { font-size: .65rem; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; margin-top: 2px; }
 
     /* ─── BUTTONS ─── */
     .btn {
@@ -149,7 +163,6 @@
     .btn-outline:hover { background: var(--surface); border-color: var(--border2); transform: translateY(-1px); }
     .btn-sm { padding: 8px 14px; font-size: .82rem; border-radius: 9px; width: auto; }
     .btn:disabled { opacity: .55; pointer-events: none; }
-
     .btn-row { display: flex; flex-direction: column; gap: 10px; margin-bottom: 28px; }
 
     /* ─── SECTION HEADER ─── */
@@ -161,30 +174,21 @@
     /* ─── MATCH ITEMS ─── */
     .match-item {
       background: var(--card); border: 1px solid var(--border);
-      border-radius: 12px; margin-bottom: 10px; overflow: hidden;
-      transition: border-color .25s;
+      border-radius: 12px; margin-bottom: 10px; overflow: hidden; transition: border-color .25s;
     }
     .match-item.has-desc { cursor: pointer; }
     .match-item.expanded { border-color: var(--green); }
     .match-item:hover { border-color: var(--border2); }
     .match-item.expanded:hover { border-color: var(--green); }
-
     .match-row {
-      display: flex; align-items: center;
-      justify-content: space-between; padding: 14px 16px;
+      display: flex; align-items: center; justify-content: space-between; padding: 14px 16px;
     }
-
     .match-date { font-size: .75rem; color: var(--muted); margin-bottom: 5px; }
-    .match-score {
-      display: flex; align-items: center; gap: 8px;
-      font-size: 1.15rem; font-weight: 800;
-    }
-    .score-b { color: var(--blue-l); }
+    .match-score { display: flex; align-items: center; gap: 8px; font-size: 1.15rem; font-weight: 800; }
+    .score-b   { color: var(--blue-l); }
     .score-sep { color: var(--dim); font-size: .9rem; font-weight: 400; }
-    .score-r { color: var(--red-l); }
-
+    .score-r   { color: var(--red-l); }
     .match-right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
-
     .badge {
       display: inline-flex; align-items: center; gap: 4px;
       font-size: .72rem; font-weight: 700; padding: 4px 9px; border-radius: 7px;
@@ -192,14 +196,10 @@
     .badge-boki   { background: rgba(59,130,246,.12); color: var(--blue-l); }
     .badge-radisa { background: rgba(239,68,68,.12);  color: var(--red-l); }
     .badge-draw   { background: rgba(148,163,184,.1); color: var(--muted); }
-
-    .expand-hint { font-size: .7rem; color: var(--dim); }
-
+    .expand-hint  { font-size: .7rem; color: var(--dim); }
     .match-desc {
-      display: none; padding: 0 16px 14px;
-      border-top: 1px solid var(--border);
+      display: none; padding: 12px 16px 14px; border-top: 1px solid var(--border);
       font-size: .85rem; color: var(--muted); line-height: 1.6;
-      padding-top: 12px;
     }
     .match-item.expanded .match-desc { display: block; }
 
@@ -207,16 +207,14 @@
     .empty { text-align: center; padding: 40px 20px; color: var(--dim); }
     .empty-icon { font-size: 2.8rem; margin-bottom: 12px; }
 
-    /* ─── PAGE HEADER (results view) ─── */
+    /* ─── PAGE HEADER ─── */
     .page-header {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 20px 0 20px;
+      display: flex; align-items: center; justify-content: space-between; padding: 20px 0;
     }
     .back-btn {
       background: none; border: none; color: var(--muted); cursor: pointer;
       font-family: 'Inter', sans-serif; font-size: .9rem; font-weight: 500;
-      display: flex; align-items: center; gap: 6px; padding: 6px 0;
-      transition: color .2s;
+      display: flex; align-items: center; gap: 6px; padding: 6px 0; transition: color .2s;
     }
     .back-btn:hover { color: var(--text); }
     .page-title { font-size: 1rem; font-weight: 700; }
@@ -228,18 +226,15 @@
       z-index: 200; align-items: center; justify-content: center; padding: 16px;
     }
     .overlay.open { display: flex; }
-
     .modal {
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: 20px; padding: 28px 24px; width: 100%; max-width: 440px;
-      max-height: 90vh; overflow-y: auto;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 20px;
+      padding: 28px 24px; width: 100%; max-width: 440px; max-height: 90vh; overflow-y: auto;
       animation: popIn .25s cubic-bezier(.34,1.56,.64,1);
     }
     @keyframes popIn {
       from { transform: scale(.93) translateY(12px); opacity: 0; }
       to   { transform: scale(1) translateY(0); opacity: 1; }
     }
-
     .modal-title { font-size: 1.2rem; font-weight: 800; margin-bottom: 4px; }
     .modal-sub   { font-size: .82rem; color: var(--muted); margin-bottom: 22px; }
 
@@ -247,59 +242,48 @@
     .field { margin-bottom: 18px; }
     .field label {
       display: block; font-size: .72rem; font-weight: 700;
-      text-transform: uppercase; letter-spacing: .07em;
-      color: var(--muted); margin-bottom: 7px;
+      text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin-bottom: 7px;
     }
-    .field input, .field textarea, .field select {
+    .field input, .field textarea {
       width: 100%; background: var(--bg); border: 1px solid var(--border);
       border-radius: 10px; padding: 11px 14px; color: var(--text);
       font-family: 'Inter', sans-serif; font-size: .95rem;
       outline: none; transition: border-color .2s, box-shadow .2s;
     }
     .field input:focus, .field textarea:focus {
-      border-color: var(--green);
-      box-shadow: 0 0 0 3px rgba(34,197,94,.12);
+      border-color: var(--green); box-shadow: 0 0 0 3px rgba(34,197,94,.12);
     }
     .field textarea { resize: vertical; min-height: 72px; }
 
-    /* score grid */
-    .score-grid {
-      display: grid; grid-template-columns: 1fr 32px 1fr; gap: 10px; align-items: end;
-    }
+    .score-grid { display: grid; grid-template-columns: 1fr 32px 1fr; gap: 10px; align-items: end; }
     .score-cell { text-align: center; }
     .score-cell .cell-label {
       font-size: .7rem; font-weight: 700; text-transform: uppercase;
       letter-spacing: .07em; margin-bottom: 7px; display: block;
     }
-    .score-cell.boki .cell-label   { color: var(--blue-l); }
+    .score-cell.boki   .cell-label { color: var(--blue-l); }
     .score-cell.radisa .cell-label { color: var(--red-l); }
     .score-num {
       width: 100%; background: var(--bg); border-radius: 10px; border: 2px solid var(--border);
       color: var(--text); font-size: 2rem; font-weight: 900; text-align: center;
-      padding: 10px; font-family: 'Inter', sans-serif; outline: none;
-      transition: border-color .2s;
-      /* hide number spinner */
+      padding: 10px; font-family: 'Inter', sans-serif; outline: none; transition: border-color .2s;
       -moz-appearance: textfield;
     }
     .score-num::-webkit-inner-spin-button, .score-num::-webkit-outer-spin-button { -webkit-appearance: none; }
-    .score-cell.boki .score-num:focus   { border-color: var(--blue); }
+    .score-cell.boki   .score-num:focus { border-color: var(--blue); }
     .score-cell.radisa .score-num:focus { border-color: var(--red); }
     .score-colon { text-align: center; font-size: 1.4rem; font-weight: 800; color: var(--dim); padding-bottom: 12px; }
 
-    /* password eye */
     .pw-wrap { position: relative; }
     .pw-wrap input { padding-right: 44px; }
     .pw-eye {
       position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
-      background: none; border: none; color: var(--dim); cursor: pointer;
-      font-size: .85rem; padding: 4px;
+      background: none; border: none; color: var(--dim); cursor: pointer; font-size: .85rem; padding: 4px;
     }
 
-    /* modal actions */
     .modal-actions { display: flex; gap: 10px; margin-top: 4px; }
     .modal-actions .btn { flex: 1; }
 
-    /* alerts inside modal */
     .alert { font-size: .82rem; padding: 10px 14px; border-radius: 9px; margin-bottom: 14px; display: none; }
     .alert-err { background: rgba(239,68,68,.1); color: var(--red-l); border: 1px solid rgba(239,68,68,.2); }
     .alert-ok  { background: rgba(34,197,94,.1);  color: #4ade80;      border: 1px solid rgba(34,197,94,.2); }
@@ -307,10 +291,9 @@
     /* ─── TOAST ─── */
     .toast {
       position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(80px);
-      background: var(--card); border: 1px solid var(--green);
-      border-radius: 12px; padding: 13px 20px; color: var(--text);
-      font-size: .88rem; font-weight: 500; z-index: 500;
-      opacity: 0; transition: all .35s cubic-bezier(.34,1.4,.64,1);
+      background: var(--card); border: 1px solid var(--green); border-radius: 12px;
+      padding: 13px 20px; color: var(--text); font-size: .88rem; font-weight: 500;
+      z-index: 500; opacity: 0; transition: all .35s cubic-bezier(.34,1.4,.64,1);
       white-space: nowrap; max-width: calc(100vw - 32px);
     }
     .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
@@ -319,55 +302,45 @@
     /* ─── SPINNER ─── */
     .spinner {
       display: inline-block; width: 14px; height: 14px;
-      border: 2px solid rgba(255,255,255,.3);
-      border-top-color: #fff; border-radius: 50%;
-      animation: spin .7s linear infinite;
+      border: 2px solid rgba(255,255,255,.3); border-top-color: #fff;
+      border-radius: 50%; animation: spin .7s linear infinite;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
 
-    /* ─── SCROLLBAR ─── */
     ::-webkit-scrollbar { width: 5px; }
     ::-webkit-scrollbar-track { background: var(--bg); }
     ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
 
-    /* ─── APP HEADER ─── */
     .app-header { padding: 36px 0 8px; text-align: center; }
   </style>
 </head>
 <body>
 
-<!-- ═══════════════════════════════════════════
-     HOME VIEW
-════════════════════════════════════════════ -->
-<div id="v-home" class="view active">
+<!-- Loading screen shown until Firebase is ready -->
+<div id="loading-screen">
+  <div class="big-spinner"></div>
+  <p>Učitavanje podataka...</p>
+</div>
+
+<!-- HOME VIEW -->
+<div id="v-home" class="view">
   <div class="page">
     <div class="app-header">
       <div class="logo">⚽ Fudbalica</div>
       <div class="logo-sub">Nedeljni obračun ekipa</div>
     </div>
-
-    <!-- Scoreboard -->
-    <div class="scoreboard" id="scoreboard"><!-- js --></div>
-
-    <!-- Stats -->
-    <div class="stats-bar" id="stats-bar"><!-- js --></div>
-
-    <!-- Actions -->
+    <div class="scoreboard" id="scoreboard"></div>
+    <div class="stats-bar"  id="stats-bar"></div>
     <div class="btn-row">
       <button class="btn btn-outline" onclick="App.goResults()">📋&nbsp; Svi Rezultati</button>
       <button class="btn btn-green"   onclick="App.openPassword()">➕&nbsp; Dodaj Rezultat</button>
     </div>
-
-    <!-- Recent -->
     <div class="section-title">Poslednje Utakmice</div>
-    <div id="recent-list"><!-- js --></div>
+    <div id="recent-list"></div>
   </div>
 </div>
 
-
-<!-- ═══════════════════════════════════════════
-     RESULTS VIEW
-════════════════════════════════════════════ -->
+<!-- RESULTS VIEW -->
 <div id="v-results" class="view">
   <div class="page">
     <div class="page-header">
@@ -375,19 +348,15 @@
       <span class="page-title">Svi Rezultati</span>
       <button class="btn btn-green btn-sm" onclick="App.openPassword()">+ Dodaj</button>
     </div>
-    <div id="all-list"><!-- js --></div>
+    <div id="all-list"></div>
   </div>
 </div>
 
-
-<!-- ═══════════════════════════════════════════
-     PASSWORD MODAL
-════════════════════════════════════════════ -->
+<!-- PASSWORD MODAL -->
 <div id="m-password" class="overlay" onclick="App.overlayClick(event,'m-password')">
   <div class="modal">
     <div class="modal-title">Unesi Lozinku 🔒</div>
     <div class="modal-sub">Potrebna je lozinka za dodavanje rezultata.</div>
-
     <div class="field">
       <label>Lozinka</label>
       <div class="pw-wrap">
@@ -396,9 +365,7 @@
         <button class="pw-eye" type="button" onclick="App.togglePw()" title="Prikaži/Sakrij">👁</button>
       </div>
     </div>
-
     <div class="alert alert-err" id="pw-err">Pogrešna lozinka. Pokušaj ponovo.</div>
-
     <div class="modal-actions">
       <button class="btn btn-outline" onclick="App.closeModal('m-password')">Otkaži</button>
       <button class="btn btn-green"   onclick="App.checkPassword()">Potvrdi →</button>
@@ -406,20 +373,15 @@
   </div>
 </div>
 
-
-<!-- ═══════════════════════════════════════════
-     ADD MATCH MODAL
-════════════════════════════════════════════ -->
+<!-- ADD MATCH MODAL -->
 <div id="m-add" class="overlay" onclick="App.overlayClick(event,'m-add')">
   <div class="modal">
     <div class="modal-title">Dodaj Rezultat ⚽</div>
     <div class="modal-sub">Unesite detalje odigrane utakmice.</div>
-
     <div class="field">
       <label>Datum Utakmice</label>
       <input type="date" id="f-date" />
     </div>
-
     <div class="field">
       <label>Rezultat</label>
       <div class="score-grid">
@@ -434,15 +396,12 @@
         </div>
       </div>
     </div>
-
     <div class="field">
       <label>Opis <span style="text-transform:none;font-weight:400;">(opcionalno)</span></label>
       <textarea id="f-desc" placeholder="Kratki opis, zanimljivi momenti, ko je postigao golove..."></textarea>
     </div>
-
     <div class="alert alert-err" id="add-err"></div>
     <div class="alert alert-ok"  id="add-ok"></div>
-
     <div class="modal-actions">
       <button class="btn btn-outline" onclick="App.closeModal('m-add')" id="btn-cancel">Otkaži</button>
       <button class="btn btn-green"   onclick="App.saveMatch()" id="btn-save">Sačuvaj & PDF</button>
@@ -450,21 +409,17 @@
   </div>
 </div>
 
-
-<!-- TOAST -->
 <div id="toast" class="toast"></div>
 
-
 <script>
-/* ╔══════════════════════════════════════════════════╗
-   ║  CONFIGURATION – fill in your EmailJS values     ║
-   ║  See setup guide at bottom of this file          ║
-   ╚══════════════════════════════════════════════════╝ */
+/* ══════════════════════════════════════════════
+   CONFIGURATION
+══════════════════════════════════════════════ */
 const CFG = {
   emailjs: {
-    publicKey:  'YOUR_EMAILJS_PUBLIC_KEY',   // ← replace
-    serviceId:  'YOUR_EMAILJS_SERVICE_ID',   // ← replace
-    templateId: 'YOUR_EMAILJS_TEMPLATE_ID',  // ← replace
+    publicKey:  'YOUR_EMAILJS_PUBLIC_KEY',
+    serviceId:  'YOUR_EMAILJS_SERVICE_ID',
+    templateId: 'YOUR_EMAILJS_TEMPLATE_ID',
   },
   toEmail:  'petar3594@gmail.com',
   password: 'fudbalica',
@@ -474,29 +429,63 @@ const CFG = {
   },
 };
 
-/* ── Init EmailJS ── */
 try { emailjs.init(CFG.emailjs.publicKey); } catch(e) { console.warn('EmailJS init:', e); }
 
-/* ─────────────────────────────────────────────── */
-/* DATA                                            */
-/* ─────────────────────────────────────────────── */
+/* ══════════════════════════════════════════════
+   FIREBASE DATA LAYER
+   Replaces localStorage – all devices share the
+   same data in real-time.
+══════════════════════════════════════════════ */
 const DB = {
-  KEY: 'fudbalica_v1',
-  load() {
-    try { return JSON.parse(localStorage.getItem(this.KEY) || '[]'); }
-    catch { return []; }
+  _matches: [],   // in-memory cache kept in sync by onValue listener
+  _ready: false,
+
+  /** Called once Firebase module is loaded. Sets up the real-time listener. */
+  init() {
+    // Wait until the module script has set window._firebase
+    const wait = setInterval(() => {
+      if (!window._firebase) return;
+      clearInterval(wait);
+
+      const { db, ref, onValue } = window._firebase;
+      const matchesRef = ref(db, 'matches');
+
+      onValue(matchesRef, (snapshot) => {
+        const data = snapshot.val();
+        this._matches = data
+          ? Object.entries(data).map(([fbKey, m]) => ({ ...m, fbKey }))
+          : [];
+        this._ready = true;
+
+        // Hide loading screen on first data arrival
+        document.getElementById('loading-screen').classList.add('hidden');
+        // Make home view visible and render
+        document.getElementById('v-home').classList.add('active');
+        App.renderHome();
+        if (document.getElementById('v-results').classList.contains('active')) {
+          App.renderResults();
+        }
+      });
+    }, 50);
   },
-  save(arr) { localStorage.setItem(this.KEY, JSON.stringify(arr)); },
-  add(match) {
-    const arr = this.load();
-    arr.push(match);
-    this.save(arr);
+
+  /** Returns the cached matches array (already loaded via listener). */
+  load() {
+    return this._matches;
+  },
+
+  /** Pushes a new match to Firebase. Returns a Promise. */
+  async add(match) {
+    const { db, ref, push } = window._firebase;
+    const matchesRef = ref(db, 'matches');
+    await push(matchesRef, match);
+    // onValue listener will automatically update _matches and re-render
   },
 };
 
-/* ─────────────────────────────────────────────── */
-/* HELPERS                                         */
-/* ─────────────────────────────────────────────── */
+/* ══════════════════════════════════════════════
+   HELPERS
+══════════════════════════════════════════════ */
 function fmtDate(d) {
   return new Date(d + 'T12:00:00').toLocaleDateString('sr-RS', {
     day: 'numeric', month: 'long', year: 'numeric',
@@ -527,10 +516,13 @@ function calcTotals(matches) {
   });
   return { boki, radisa, draws };
 }
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
 
-/* ─────────────────────────────────────────────── */
-/* MATCH CARD HTML                                 */
-/* ─────────────────────────────────────────────── */
+/* ══════════════════════════════════════════════
+   MATCH CARD HTML
+══════════════════════════════════════════════ */
 function matchCardHtml(m) {
   const w = winner(m);
   const bclass = w === 'boki' ? 'badge-boki' : w === 'radisa' ? 'badge-radisa' : 'badge-draw';
@@ -556,28 +548,20 @@ function matchCardHtml(m) {
     </div>`;
 }
 
-function escHtml(s) {
-  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-}
-
-/* ─────────────────────────────────────────────── */
-/* PDF GENERATION                                  */
-/* ─────────────────────────────────────────────── */
+/* ══════════════════════════════════════════════
+   PDF GENERATION
+══════════════════════════════════════════════ */
 function buildPDF(m) {
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
-  const w = 210, h = 297;
+  const w = 210;
   const W = winner(m);
 
-  /* Background */
   doc.setFillColor(9, 13, 24);
-  doc.rect(0, 0, w, h, 'F');
-
-  /* Top green bar */
+  doc.rect(0, 0, w, 297, 'F');
   doc.setFillColor(34, 197, 94);
   doc.rect(0, 0, w, 5, 'F');
 
-  /* Header */
   doc.setTextColor(241, 245, 249);
   doc.setFontSize(26); doc.setFont('helvetica', 'bold');
   doc.text('FUDBALICA', w / 2, 24, { align: 'center' });
@@ -586,44 +570,35 @@ function buildPDF(m) {
   doc.setTextColor(148, 163, 184);
   doc.text(`Fudbalica - ${fmtDate(m.date)}`, w / 2, 33, { align: 'center' });
 
-  /* Divider */
   doc.setDrawColor(31, 48, 80);
   doc.line(20, 40, 190, 40);
 
-  /* Score section */
-  const cx = w / 2;
-  const sy = 90;
+  const cx = w / 2, sy = 90;
 
-  // Boki label + score
   doc.setFontSize(9); doc.setFont('helvetica', 'bold');
   doc.setTextColor(96, 165, 250);
   doc.text('EKIPA BOKI', cx - 38, sy - 22, { align: 'center' });
   doc.setFontSize(52); doc.setFont('helvetica', 'bold');
   doc.text(String(m.scoreBoki), cx - 38, sy + 4, { align: 'center' });
 
-  // Colon
   doc.setFontSize(22); doc.setTextColor(71, 85, 105);
   doc.text(':', cx, sy - 4, { align: 'center' });
 
-  // Radisa label + score
   doc.setFontSize(9); doc.setFont('helvetica', 'bold');
   doc.setTextColor(248, 113, 113);
   doc.text('EKIPA RADISA', cx + 38, sy - 22, { align: 'center' });
   doc.setFontSize(52); doc.setFont('helvetica', 'bold');
   doc.text(String(m.scoreRadisa), cx + 38, sy + 4, { align: 'center' });
 
-  /* Winner label */
   doc.setFontSize(13); doc.setFont('helvetica', 'bold');
   doc.setTextColor(34, 197, 94);
   const wl = W === 'draw' ? 'Nereseno' :
              W === 'boki' ? 'Pobednik: Ekipa Boki' : 'Pobednik: Ekipa Radisa';
   doc.text(wl, cx, sy + 22, { align: 'center' });
 
-  /* Divider */
   doc.setDrawColor(31, 48, 80);
   doc.line(20, sy + 32, 190, sy + 32);
 
-  /* Description */
   if (m.description) {
     doc.setFontSize(10); doc.setFont('helvetica', 'bold');
     doc.setTextColor(241, 245, 249);
@@ -634,64 +609,52 @@ function buildPDF(m) {
     doc.text(lines, 20, sy + 56);
   }
 
-  /* Footer */
   doc.setFontSize(8); doc.setTextColor(71, 85, 105);
   doc.text(`Generisano: ${new Date().toLocaleString('sr-RS')}`, cx, 285, { align: 'center' });
 
   return doc;
 }
 
-/* ─────────────────────────────────────────────── */
-/* EMAIL                                           */
-/* ─────────────────────────────────────────────── */
+/* ══════════════════════════════════════════════
+   EMAIL
+══════════════════════════════════════════════ */
 async function sendEmail(m) {
   const W = winner(m);
   const subject = `Fudbalica - ${fmtDate(m.date)}`;
   const message = [
-    `Novi rezultat je dodat!`,
-    ``,
-    `Datum: ${fmtDate(m.date)}`,
-    ``,
+    `Novi rezultat je dodat!`, ``,
+    `Datum: ${fmtDate(m.date)}`, ``,
     `Ekipa Boki:   ${m.scoreBoki}`,
-    `Ekipa Radisa: ${m.scoreRadisa}`,
-    ``,
+    `Ekipa Radisa: ${m.scoreRadisa}`, ``,
     W === 'draw'   ? 'Nerešeno!' :
     W === 'boki'   ? 'Pobednik: Ekipa Boki 🏆' :
                      'Pobednik: Ekipa Radiša 🏆',
     m.description ? `\nOpis:\n${m.description}` : '',
-    ``,
-    `---`,
-    `Fudbalica – Nedeljni obračun`,
+    ``, `---`, `Fudbalica – Nedeljni obračun`,
   ].join('\n');
 
   return emailjs.send(CFG.emailjs.serviceId, CFG.emailjs.templateId, {
-    to_email:  CFG.toEmail,
-    from_name: 'Fudbalica',
-    subject,
-    message,
+    to_email: CFG.toEmail, from_name: 'Fudbalica', subject, message,
   });
 }
 
-/* ─────────────────────────────────────────────── */
-/* APP CONTROLLER                                  */
-/* ─────────────────────────────────────────────── */
+/* ══════════════════════════════════════════════
+   APP CONTROLLER
+══════════════════════════════════════════════ */
 const App = {
 
-  /* ── view switching ── */
   showView(id) {
     document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
     document.getElementById(id).classList.add('active');
     window.scrollTo(0, 0);
   },
-  goHome()    { this.renderHome(); this.showView('v-home'); },
+  goHome()    { this.renderHome();    this.showView('v-home'); },
   goResults() { this.renderResults(); this.showView('v-results'); },
 
-  /* ── modal ── */
   openModal(id)  { document.getElementById(id).classList.add('open'); },
   closeModal(id) { document.getElementById(id).classList.remove('open'); },
   overlayClick(e, id) { if (e.target === e.currentTarget) this.closeModal(id); },
 
-  /* ── password ── */
   openPassword() {
     document.getElementById('pw-input').value = '';
     document.getElementById('pw-err').style.display = 'none';
@@ -719,7 +682,6 @@ const App = {
     }
   },
 
-  /* ── add modal ── */
   openAdd() {
     const today = new Date().toISOString().slice(0, 10);
     document.getElementById('f-date').value   = today;
@@ -736,9 +698,8 @@ const App = {
     setTimeout(() => document.getElementById('f-date').focus(), 80);
   },
 
-  /* ── save match ── */
   async saveMatch() {
-    const date    = document.getElementById('f-date').value;
+    const date        = document.getElementById('f-date').value;
     const scoreBoki   = Math.max(0, parseInt(document.getElementById('f-boki').value)   || 0);
     const scoreRadisa = Math.max(0, parseInt(document.getElementById('f-radisa').value) || 0);
     const description = document.getElementById('f-desc').value.trim();
@@ -755,40 +716,40 @@ const App = {
     }
 
     const match = {
-      id:    Date.now().toString(),
+      id: Date.now().toString(),
       date, scoreBoki, scoreRadisa, description,
       createdAt: new Date().toISOString(),
     };
 
-    DB.add(match);
-
-    /* UI – loading state */
     const saveBtn   = document.getElementById('btn-save');
     const cancelBtn = document.getElementById('btn-cancel');
     saveBtn.disabled = cancelBtn.disabled = true;
-    saveBtn.innerHTML = '<span class="spinner"></span> Generisanje PDF-a...';
+    saveBtn.innerHTML = '<span class="spinner"></span> Čuvanje u bazi...';
+
+    /* Save to Firebase (shared across all devices) */
+    try {
+      await DB.add(match);
+    } catch(e) {
+      console.error('Firebase save error:', e);
+      errEl.textContent = 'Greška pri čuvanju. Proveri internet konekciju.';
+      errEl.style.display = 'block';
+      saveBtn.disabled = cancelBtn.disabled = false;
+      saveBtn.innerHTML = 'Sačuvaj & PDF';
+      return;
+    }
 
     /* Build & download PDF */
+    saveBtn.innerHTML = '<span class="spinner"></span> Generisanje PDF-a...';
     let pdfOk = false;
-    try {
-      const doc = buildPDF(match);
-      doc.save(`Fudbalica-${match.date}.pdf`);
-      pdfOk = true;
-    } catch(e) {
-      console.error('PDF error:', e);
-    }
+    try { buildPDF(match).save(`Fudbalica-${match.date}.pdf`); pdfOk = true; }
+    catch(e) { console.error('PDF error:', e); }
 
     /* Send email */
     saveBtn.innerHTML = '<span class="spinner"></span> Slanje emaila...';
     let mailOk = false;
-    try {
-      await sendEmail(match);
-      mailOk = true;
-    } catch(e) {
-      console.warn('Email error:', e);
-    }
+    try { await sendEmail(match); mailOk = true; }
+    catch(e) { console.warn('Email error:', e); }
 
-    /* Result message */
     const msgs = [];
     if (pdfOk)  msgs.push('PDF preuzet');
     if (mailOk) msgs.push('email poslat na ' + CFG.toEmail);
@@ -800,15 +761,11 @@ const App = {
 
     setTimeout(() => {
       this.closeModal('m-add');
-      this.renderHome();
-      if (document.getElementById('v-results').classList.contains('active')) {
-        this.renderResults();
-      }
-      App.toast(pdfOk && mailOk ? 'Rezultat sačuvan, PDF preuzet i email poslat! 🎉' : 'Rezultat sačuvan!');
+      // No need to manually re-render – Firebase onValue listener handles it
+      App.toast(pdfOk && mailOk ? 'Rezultat sačuvan, PDF preuzet i email poslat! 🎉' : 'Rezultat sačuvan! 🎉');
     }, 1600);
   },
 
-  /* ── expand/collapse description ── */
   toggleDesc(el) {
     const wasOpen = el.classList.contains('expanded');
     el.classList.toggle('expanded', !wasOpen);
@@ -816,13 +773,11 @@ const App = {
     if (hint) hint.textContent = wasOpen ? '📝 detalji ▾' : '📝 detalji ▴';
   },
 
-  /* ── render home ── */
   renderHome() {
     const matches = DB.load();
     const t = calcTotals(matches);
     const sorted = [...matches].sort((a, b) => b.date.localeCompare(a.date));
 
-    /* Scoreboard */
     document.getElementById('scoreboard').innerHTML = `
       <div class="team-card boki">
         <div class="team-label">Ekipa</div>
@@ -841,7 +796,6 @@ const App = {
         <div class="team-wins-label">pobeda</div>
       </div>`;
 
-    /* Stats bar */
     const lastDate = sorted.length ? fmtShort(sorted[0].date) : '–';
     document.getElementById('stats-bar').innerHTML = `
       <div class="stat">
@@ -857,25 +811,20 @@ const App = {
         <div class="stat-key">Poslednja</div>
       </div>`;
 
-    /* Recent (last 3) */
     const recent = sorted.slice(0, 3);
     document.getElementById('recent-list').innerHTML = recent.length
       ? recent.map(matchCardHtml).join('')
-      : `<div class="empty"><div class="empty-icon">⚽</div>
-         <p>Nema još utakmica.<br>Dodaj prvu!</p></div>`;
+      : `<div class="empty"><div class="empty-icon">⚽</div><p>Nema još utakmica.<br>Dodaj prvu!</p></div>`;
   },
 
-  /* ── render results ── */
   renderResults() {
     const matches = DB.load();
     const sorted  = [...matches].sort((a, b) => b.date.localeCompare(a.date));
     document.getElementById('all-list').innerHTML = sorted.length
       ? sorted.map(matchCardHtml).join('')
-      : `<div class="empty"><div class="empty-icon">⚽</div>
-         <p>Nema rezultata.</p></div>`;
+      : `<div class="empty"><div class="empty-icon">⚽</div><p>Nema rezultata.</p></div>`;
   },
 
-  /* ── toast notification ── */
   toast(msg, err = false) {
     const el = document.getElementById('toast');
     el.textContent = msg;
@@ -886,34 +835,33 @@ const App = {
 };
 
 /* ─── BOOT ─── */
-App.renderHome();
+DB.init();
 </script>
 
 <!--
-╔══════════════════════════════════════════════════════════════════╗
-║                 EMAILJS SETUP GUIDE                             ║
-╠══════════════════════════════════════════════════════════════════╣
-║  1. Register at https://www.emailjs.com  (free – 200 mails/mo) ║
-║  2. Add a service (Gmail) → get Service ID                      ║
-║  3. Create an Email Template with these variables:              ║
-║       Subject:  {{subject}}                                     ║
-║       To:       {{to_email}}                                    ║
-║       Body:                                                     ║
-║         From: {{from_name}}                                     ║
-║         {{message}}                                             ║
-║  4. Copy Public Key (Account → API Keys)                        ║
-║  5. Replace the 3 placeholder values in CFG at top of <script> ║
-╠══════════════════════════════════════════════════════════════════╣
-║                  RENDER DEPLOYMENT                              ║
-╠══════════════════════════════════════════════════════════════════╣
-║  1. Push this file to a GitHub repo (just index.html is enough) ║
-║  2. Go to render.com → New → Static Site                        ║
-║  3. Connect your GitHub repo                                    ║
-║  4. Build Command:   (leave empty)                              ║
-║     Publish Directory: .                                        ║
-║  5. Deploy! Free static hosting, no card needed.               ║
-╚══════════════════════════════════════════════════════════════════╝
+╔══════════════════════════════════════════════════════════════════════╗
+║              FIREBASE SETUP (5 minutes, free forever)              ║
+╠══════════════════════════════════════════════════════════════════════╣
+║  1. Go to https://console.firebase.google.com                       ║
+║  2. "Add project" → give it a name → continue                       ║
+║  3. In the left sidebar: Build → Realtime Database → Create DB      ║
+║     • Choose a region (europe-west1 is fine)                        ║
+║     • Start in TEST MODE (you can secure it later)                  ║
+║  4. Go to Project Settings (gear icon) → scroll to "Your apps"      ║
+║     → click </> (Web) → Register app → copy the firebaseConfig      ║
+║  5. Paste your config into the firebaseConfig object at the top     ║
+║     of the <script type="module"> block in this file                ║
+║                                                                     ║
+║  That's it! All devices will share the same data in real-time.     ║
+╠══════════════════════════════════════════════════════════════════════╣
+║              RENDER DEPLOYMENT                                      ║
+╠══════════════════════════════════════════════════════════════════════╣
+║  1. Push this index.html to a GitHub repo                           ║
+║  2. render.com → New → Static Site → connect repo                   ║
+║     Build Command: (leave empty)                                    ║
+║     Publish Directory: .                                            ║
+║  3. Deploy! Free static hosting.                                    ║
+╚══════════════════════════════════════════════════════════════════════╝
 -->
-
 </body>
 </html>
